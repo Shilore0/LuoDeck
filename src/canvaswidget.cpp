@@ -26,6 +26,7 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QInputDialog>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -33,12 +34,15 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSet>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QStandardPaths>
 #include <QTextCursor>
 #include <QTimer>
 #include <QUrl>
+
+#include <algorithm>
 
 namespace {
 
@@ -201,18 +205,58 @@ void CanvasWidget::paintEvent(QPaintEvent *event)
     }
 }
 
-void CanvasWidget::rebuildLayout()
+void CanvasWidget::rebuildLayout(bool force)
 {
-    clearWidgets();
+    if (force)
+        clearWidgets();
 
     AppConfig &cfg = AppConfig::instance();
+    QSet<QString> alive;
     for (const LayoutItem &item : cfg.items()) {
         if (item.isGroup() && item.system && cfg.hideDesktopFrame())
             continue;
-        if (item.isGroup())
-            addGroupWidget(item);
-        else
-            addAppWidget(item);
+        alive.insert(item.id);
+
+        ItemWidget *existing = m_itemWidgets.value(item.id);
+        if (existing) {
+            const bool isGroupWidget = m_groupWidgets.contains(item.id);
+            if (isGroupWidget != item.isGroup()) {
+                m_itemWidgets.remove(item.id);
+                m_groupWidgets.remove(item.id);
+                existing->hide();
+                existing->deleteLater();
+                existing = nullptr;
+            }
+        }
+
+        if (!existing) {
+            if (item.isGroup())
+                addGroupWidget(item);
+            else
+                addAppWidget(item);
+        } else {
+            if (item.isGroup()) {
+                if (auto *gw = m_groupWidgets.value(item.id))
+                    gw->updateFrom(item);
+            } else {
+                if (auto *aw = qobject_cast<AppItemWidget *>(existing))
+                    aw->updateFrom(item.name, item.path);
+            }
+            const QPoint target(item.x, item.y);
+            if (existing->pos() != target)
+                existing->move(target);
+        }
+    }
+
+    const QList<QString> existingIds = m_itemWidgets.keys();
+    for (const QString &id : existingIds) {
+        if (alive.contains(id))
+            continue;
+        if (ItemWidget *w = m_itemWidgets.take(id)) {
+            m_groupWidgets.remove(id);
+            w->hide();
+            w->deleteLater();
+        }
     }
 
     if (!m_pendingFlash.isEmpty()) {
@@ -224,6 +268,172 @@ void CanvasWidget::rebuildLayout()
             ensureVisible(id);
         }
     }
+    if (!m_kbId.isEmpty()) {
+        if (auto *w = m_itemWidgets.value(m_kbId))
+            w->setKeyboardFocus(true);
+        else
+            m_kbId.clear();
+    }
+    update();
+}
+
+void CanvasWidget::setKeyboardId(const QString &id)
+{
+    if (m_kbId == id)
+        return;
+    if (!m_kbId.isEmpty()) {
+        if (auto *prev = m_itemWidgets.value(m_kbId))
+            prev->setKeyboardFocus(false);
+    }
+    m_kbId = id;
+    if (!m_kbId.isEmpty()) {
+        if (auto *next = m_itemWidgets.value(m_kbId))
+            next->setKeyboardFocus(true);
+    }
+}
+
+void CanvasWidget::clearKeyboardFocus()
+{
+    setKeyboardId(QString());
+}
+
+bool CanvasWidget::handleNavKey(QKeyEvent *event)
+{
+    auto visibleSorted = [this]() {
+        QVector<ItemWidget *> list;
+        list.reserve(m_itemWidgets.size());
+        for (auto it = m_itemWidgets.constBegin(); it != m_itemWidgets.constEnd(); ++it) {
+            ItemWidget *w = it.value();
+            if (w && !w->isHidden())
+                list.append(w);
+        }
+        std::sort(list.begin(), list.end(), [](const ItemWidget *a, const ItemWidget *b) {
+            if (a->y() != b->y())
+                return a->y() < b->y();
+            if (a->x() != b->x())
+                return a->x() < b->x();
+            return a->itemId() < b->itemId();
+        });
+        return list;
+    };
+
+    const int key = event->key();
+    if (key == Qt::Key_Left || key == Qt::Key_Right || key == Qt::Key_Up
+        || key == Qt::Key_Down) {
+        const QVector<ItemWidget *> items = visibleSorted();
+        if (items.isEmpty())
+            return true;
+
+        ItemWidget *cur = m_kbId.isEmpty() ? nullptr : m_itemWidgets.value(m_kbId);
+        if (!cur || cur->isHidden()) {
+            setKeyboardId(items.first()->itemId());
+            ensureVisible(m_kbId);
+            return true;
+        }
+
+        const QPoint curCenter = cur->geometry().center();
+        ItemWidget *best = nullptr;
+        int bestScore = 0;
+
+        for (ItemWidget *w : items) {
+            if (w == cur)
+                continue;
+            const QPoint d = w->geometry().center() - curCenter;
+            int primary = 0;
+            int secondary = 0;
+            if (key == Qt::Key_Right) {
+                primary = d.x();
+                secondary = qAbs(d.y());
+            } else if (key == Qt::Key_Left) {
+                primary = -d.x();
+                secondary = qAbs(d.y());
+            } else if (key == Qt::Key_Down) {
+                primary = d.y();
+                secondary = qAbs(d.x());
+            } else {
+                primary = -d.y();
+                secondary = qAbs(d.x());
+            }
+            if (primary <= 0)
+                continue;
+
+            const int score = primary + 3 * secondary;
+            if (!best || score < bestScore) {
+                best = w;
+                bestScore = score;
+            }
+        }
+
+        if (best) {
+            setKeyboardId(best->itemId());
+            ensureVisible(m_kbId);
+        }
+        return true;
+    }
+
+    if (key == Qt::Key_Tab || key == Qt::Key_Backtab) {
+        const QVector<ItemWidget *> items = visibleSorted();
+        if (items.isEmpty())
+            return true;
+
+        int idx = -1;
+        for (int i = 0; i < items.size(); ++i) {
+            if (items.at(i)->itemId() == m_kbId) {
+                idx = i;
+                break;
+            }
+        }
+        const bool backward =
+            (key == Qt::Key_Backtab) || (event->modifiers() & Qt::ShiftModifier);
+        int nextIdx = 0;
+        if (backward)
+            nextIdx = (idx <= 0) ? (items.size() - 1) : (idx - 1);
+        else
+            nextIdx = (idx < 0 || idx + 1 >= items.size()) ? 0 : (idx + 1);
+
+        setKeyboardId(items.at(nextIdx)->itemId());
+        ensureVisible(m_kbId);
+        return true;
+    }
+
+    if (key == Qt::Key_Home || key == Qt::Key_End) {
+        const QVector<ItemWidget *> items = visibleSorted();
+        if (items.isEmpty())
+            return true;
+        ItemWidget *target = (key == Qt::Key_Home) ? items.first() : items.last();
+        setKeyboardId(target->itemId());
+        ensureVisible(m_kbId);
+        return true;
+    }
+
+    if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+        if (m_kbId.isEmpty() || !m_itemWidgets.contains(m_kbId))
+            return false;
+        if (event->modifiers() & Qt::ControlModifier) {
+            const LayoutItem *item = AppConfig::instance().findById(m_kbId);
+            if (item && !item->isGroup()) {
+                const QString path = item->path;
+                const QString args = item->args;
+                emit requestHide();
+                if (!Launcher::runAsAdmin(path, args))
+                    emit adminLaunchFailed(path);
+                return true;
+            }
+        }
+        handleActivated(m_kbId);
+        return true;
+    }
+
+    if (key == Qt::Key_Menu
+        || (key == Qt::Key_F10 && (event->modifiers() & Qt::ShiftModifier))) {
+        if (ItemWidget *w = m_itemWidgets.value(m_kbId)) {
+            handleContext(m_kbId, w->mapToGlobal(w->rect().center()));
+            return true;
+        }
+        return false;
+    }
+
+    return false;
 }
 
 void CanvasWidget::addAppWidget(const LayoutItem &item)
@@ -581,7 +791,7 @@ void CanvasWidget::showBlankMenu(const QPoint &globalPos)
         AppConfig::instance().reflowLayout();
     });
     menu.addAction(I18n::instance().t("canvas.refresh"), this, [this] {
-        rebuildLayout();
+        rebuildLayout(true);
     });
     menu.exec(globalPos);
 }

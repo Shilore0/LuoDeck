@@ -29,4 +29,5 @@ private:
     QLineEdit *m_python = nullptr;
     QCheckBox *m_hideDesktop = nullptr;
     QCheckBox *m_autoStart = nullptr;
+    QCheckBox *m_checkUpdates = nullptr;
 };

@@ -52,6 +52,14 @@ void IconTile::setDropTarget(bool on)
     update();
 }
 
+void IconTile::setKeyboardFocus(bool on)
+{
+    if (m_kbFocus == on)
+        return;
+    m_kbFocus = on;
+    update();
+}
+
 void IconTile::enterEvent(QEnterEvent *event)
 {
     m_hover = true;
@@ -97,6 +105,16 @@ void IconTile::paintEvent(QPaintEvent *event)
         fill.setAlpha(30);
         p.setBrush(fill);
         p.drawRoundedRect(QRectF(cell).adjusted(1.5, 1.5, -1.5, -1.5), 7, 7);
+    }
+
+    if (m_kbFocus) {
+        QColor accent = th.color("accent");
+        accent.setAlpha(255);
+        QColor fill = accent;
+        fill.setAlpha(28);
+        p.setPen(QPen(accent, 2.0));
+        p.setBrush(fill);
+        p.drawRoundedRect(QRectF(cell).adjusted(1.5, 1.5, -1.5, -1.5), 6, 6);
     }
 
     if (m_overflow) {
@@ -191,10 +209,20 @@ void IconTile::contextMenuEvent(QContextMenuEvent *event)
 
 void loadIconAsync(IconTile *tile, const QString &path, int delayMs)
 {
+    Q_UNUSED(delayMs)
     if (!tile)
         return;
-    // 以 tile 作为 context object：弹层关掉时定时器自动作废，不会野指针
-    QTimer::singleShot(delayMs, tile, [tile, path] {
-        tile->setIcon(IconProvider::instance().icon(path));
-    });
+
+    const QIcon ico = IconProvider::instance().iconOrRequest(path);
+    if (!ico.isNull()) {
+        tile->setIcon(ico);
+        return;
+    }
+
+    // 以 tile 作为 context object：弹层或框重建销毁时自动断连，不会野指针
+    QObject::connect(&IconProvider::instance(), &IconProvider::iconReady, tile,
+                     [tile, path](const QString &p) {
+                         if (p == path)
+                             tile->setIcon(IconProvider::instance().iconOrRequest(path));
+                     });
 }

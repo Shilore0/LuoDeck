@@ -5,6 +5,7 @@
 #include "i18n.h"
 #include "launcher.h"
 #include "metrics.h"
+#include "searchindex.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -45,6 +46,7 @@ GroupPopup::GroupPopup(const LayoutItem &group, QWidget *parent)
 {
     setAttribute(Qt::WA_TranslucentBackground, true);
     setAttribute(Qt::WA_DeleteOnClose, true);
+    setFocusPolicy(Qt::StrongFocus);
 
     m_allowAutoClose = false;
     QTimer::singleShot(400, this, [this] { m_allowAutoClose = true; });
@@ -71,6 +73,7 @@ void GroupPopup::buildUi()
         m_search = new QLineEdit(this);
         m_search->setPlaceholderText(I18n::instance().t("popup.search"));
         m_search->setClearButtonEnabled(true);
+        m_search->installEventFilter(this);
         connect(m_search, &QLineEdit::textChanged, this,
                 [this](const QString &text) { populate(text); });
         outer->addWidget(m_search);
@@ -103,17 +106,32 @@ void GroupPopup::populate(const QString &filter)
     }
     m_tiles.clear();
     m_tileChildIds.clear();
+    m_kbIndex = -1;
     m_dragTileIndex = -1;
     m_dropTileIndex = -1;
 
     const QString needle = filter.trimmed();
     const int cols = qBound(1, m_group.cols, 6);
+    m_cols = cols;
+
+    QVector<int> order;
+    if (needle.isEmpty()) {
+        order.reserve(m_group.children.size());
+        for (int i = 0; i < m_group.children.size(); ++i)
+            order.append(i);
+    } else {
+        QVector<SearchEntry> entries;
+        entries.reserve(m_group.children.size());
+        for (const LayoutItem &child : m_group.children) {
+            entries.append(makeSearchEntry(child.id, child.name, child.path, child.args,
+                                           QString()));
+        }
+        order = rankEntries(entries, needle, 0);
+    }
 
     int shown = 0;
-    for (const LayoutItem &child : m_group.children) {
-        if (!needle.isEmpty() && !child.name.contains(needle, Qt::CaseInsensitive)
-            && !child.path.contains(needle, Qt::CaseInsensitive))
-            continue;
+    for (int idx : order) {
+        const LayoutItem &child = m_group.children.at(idx);
 
         auto *tile = new IconTile(m_gridHost);
         tile->setLabel(child.name);
@@ -208,6 +226,26 @@ void GroupPopup::populate(const QString &filter)
     m_scroll->setFixedWidth(cols * (Metrics::kGroupCellW + Metrics::kGroupGap) + 2);
 
     relayoutToContent(m_anchor);
+
+    if (!needle.isEmpty() && !m_tileChildIds.isEmpty())
+        setKeyboardIndex(0);
+}
+
+void GroupPopup::setKeyboardIndex(int index)
+{
+    if (index < -1 || index >= m_tiles.size())
+        index = -1;
+    if (m_kbIndex == index)
+        return;
+
+    if (m_kbIndex >= 0 && m_kbIndex < m_tiles.size())
+        m_tiles.at(m_kbIndex)->setKeyboardFocus(false);
+    m_kbIndex = index;
+    if (m_kbIndex >= 0 && m_kbIndex < m_tiles.size()) {
+        m_tiles.at(m_kbIndex)->setKeyboardFocus(true);
+        if (m_scroll)
+            m_scroll->ensureWidgetVisible(m_tiles.at(m_kbIndex));
+    }
 }
 
 int GroupPopup::tileIndexAt(const QPoint &localPos) const
@@ -333,7 +371,55 @@ void GroupPopup::keyPressEvent(QKeyEvent *event)
         close();
         return;
     }
+    if (!m_tiles.isEmpty()) {
+        switch (event->key()) {
+        case Qt::Key_Left:
+            setKeyboardIndex(m_kbIndex < 0 ? 0 : qMax(0, m_kbIndex - 1));
+            return;
+        case Qt::Key_Right:
+            setKeyboardIndex(m_kbIndex < 0 ? 0 : qMin(m_tiles.size() - 1, m_kbIndex + 1));
+            return;
+        case Qt::Key_Down:
+            setKeyboardIndex(m_kbIndex < 0 ? 0 : qMin(m_tiles.size() - 1, m_kbIndex + m_cols));
+            return;
+        case Qt::Key_Up:
+            if (m_kbIndex >= 0 && m_kbIndex < m_cols && m_search) {
+                setKeyboardIndex(-1);
+                m_search->setFocus();
+            } else {
+                setKeyboardIndex(m_kbIndex < 0 ? 0 : qMax(0, m_kbIndex - m_cols));
+            }
+            return;
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+            if (m_kbIndex >= 0 && m_kbIndex < m_tiles.size()) {
+                emit m_tiles.at(m_kbIndex)->clicked();
+                return;
+            }
+            break;
+        default:
+            break;
+        }
+    }
     QWidget::keyPressEvent(event);
+}
+
+bool GroupPopup::eventFilter(QObject *obj, QEvent *event)
+{
+    if (obj == m_search && event->type() == QEvent::KeyPress) {
+        auto *ke = static_cast<QKeyEvent *>(event);
+        if (ke->key() == Qt::Key_Down && !m_tiles.isEmpty()) {
+            setKeyboardIndex(0);
+            setFocus();
+            return true;
+        }
+        if ((ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter) && !m_tiles.isEmpty()) {
+            const int idx = (m_kbIndex >= 0 && m_kbIndex < m_tiles.size()) ? m_kbIndex : 0;
+            emit m_tiles.at(idx)->clicked();
+            return true;
+        }
+    }
+    return QWidget::eventFilter(obj, event);
 }
 
 bool GroupPopup::event(QEvent *event)

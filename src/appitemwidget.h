@@ -12,6 +12,8 @@ public:
                   QWidget *parent = nullptr);
 
     void setDisplayName(const QString &name);
+    void setPath(const QString &path);
+    void updateFrom(const QString &name, const QString &path);
     QString path() const { return m_path; }
 
 protected:

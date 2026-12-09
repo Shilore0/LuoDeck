@@ -107,6 +107,16 @@ const char *kZhCN = R"JSON({
   "settings.hide_desktop_note": "勾选后，桌面上的图标不会出现在面板中；配置与快捷方式仍保留在 LuoDeck 目录里，取消勾选即可恢复。",
   "settings.autostart": "开机自动启动",
   "settings.autostart_note": "写入当前用户的启动项（注册表 Run），不需要管理员权限。移动过程序位置后需要重新勾选一次。",
+  "settings.check_updates": "自动检查更新",
+  "settings.check_updates_note": "启动后以及每隔 24 小时向 GitHub 查询一次最新版本号，不会自动下载或安装。",
+  "search.placeholder": "搜索程序…支持模糊匹配、拼音首字母、空格多词（wx = Weixin/微信）",
+  "search.no_match": "没有匹配的程序",
+  "search.hint": "↑↓ 选择 · Enter 启动 · Ctrl+Enter 以管理员身份运行 · Esc 关闭",
+  "tray.check_update": "检查更新",
+  "tray.update_available": "发现新版本 v%1（点击下载）",
+  "update.available": "LuoDeck 有新版本 v%1（当前 v%2），点击这条通知打开下载页。",
+  "update.latest": "已经是最新版本（v%1）。",
+  "update.failed": "检查更新失败：%1",
   "settings.ok": "确定",
   "settings.cancel": "取消"
 })JSON";
@@ -206,6 +216,16 @@ const char *kEnUS = R"JSON({
   "settings.hide_desktop_note": "When checked, desktop icons are not shown in the panel. Config and shortcuts stay in the LuoDeck folder; uncheck to restore.",
   "settings.autostart": "Start with Windows",
   "settings.autostart_note": "Adds an entry to the current user's Run key; no admin rights needed. Re-check it after moving the executable.",
+  "settings.check_updates": "Check for updates automatically",
+  "settings.check_updates_note": "Checks GitHub once on startup and every 24 hours for a newer release version; never downloads or installs automatically.",
+  "search.placeholder": "Search apps… (fuzzy, pinyin initials & multi-word)",
+  "search.no_match": "No matching apps",
+  "search.hint": "↑↓ Select · Enter Launch · Ctrl+Enter Run as admin · Esc Close",
+  "tray.check_update": "Check for updates",
+  "tray.update_available": "New version v%1 available (click to download)",
+  "update.available": "LuoDeck v%1 is available (current v%2). Click this notification to open the download page.",
+  "update.latest": "You are on the latest version (v%1).",
+  "update.failed": "Update check failed: %1",
   "settings.ok": "OK",
   "settings.cancel": "Cancel"
 })JSON";

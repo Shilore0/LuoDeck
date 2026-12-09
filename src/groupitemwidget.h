@@ -16,6 +16,7 @@ public:
 
     void setLayoutItem(const LayoutItem &item);
     void setColor(const QString &color);
+    void updateFrom(const LayoutItem &item);
     const LayoutItem &layoutItem() const { return m_item; }
     QString groupName() const { return m_item.name; }
     QSize computeSize() const;
@@ -42,6 +43,7 @@ private:
 
     LayoutItem m_item;
     QString m_title;
+    QString m_signature;
     QString m_dragChildId;
     int m_dragChildIndex = -1; // 正在拖的图标在 children 里的下标
     int m_dropIndex = -1;      // 光标当前悬停的目标格

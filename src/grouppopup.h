@@ -32,11 +32,13 @@ protected:
     void paintEvent(QPaintEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     bool event(QEvent *event) override;
+    bool eventFilter(QObject *obj, QEvent *event) override;
 
 private:
     void buildUi();
     void populate(const QString &filter);
     void relayoutToContent(const QPoint &globalPos);
+    void setKeyboardIndex(int index);
     // 弹层里也能拖动换位：拖到另一格上就换到那个位置
     int tileIndexAt(const QPoint &localPos) const;
     void setDropIndex(int index);
@@ -49,6 +51,8 @@ private:
     QLineEdit *m_search = nullptr;
     QVector<IconTile *> m_tiles;      // 与 m_tileChildIds 一一对应
     QVector<QString> m_tileChildIds;  // 每格对应的 child id（搜索过滤后也能对上号）
+    int m_cols = 1;
+    int m_kbIndex = -1;
     int m_dragTileIndex = -1;
     int m_dropTileIndex = -1;
     QPoint m_anchor;

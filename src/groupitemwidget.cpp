@@ -21,15 +21,45 @@ QString frameTitle(const LayoutItem &item)
     return item.name;
 }
 
+QString computeSignature(const LayoutItem &item)
+{
+    QString sig = QStringLiteral("%1|%2|%3|%4|%5|%6")
+                      .arg(item.name)
+                      .arg(item.cols)
+                      .arg(item.rows)
+                      .arg(item.compact ? 1 : 0)
+                      .arg(item.manualGrid ? 1 : 0)
+                      .arg(frameTitle(item));
+    for (const LayoutItem &c : item.children) {
+        sig += QStringLiteral("\n%1|%2|%3|%4")
+                   .arg(c.id, c.name, c.path, c.args);
+    }
+    return sig;
+}
+
 } // namespace
 
 GroupItemWidget::GroupItemWidget(const LayoutItem &item, QWidget *parent)
     : ItemWidget(item.id, parent)
     , m_item(item)
     , m_title(frameTitle(item))
+    , m_signature(computeSignature(item))
 {
     setFixedSize(computeSize());
     rebuildTiles();
+
+    connect(&IconProvider::instance(), &IconProvider::iconReady, this,
+            [this](const QString &p) {
+                if (!m_item.compact)
+                    return;
+                const int n = qMin(4, m_item.children.size());
+                for (int i = 0; i < n; ++i) {
+                    if (m_item.children.at(i).path == p) {
+                        update();
+                        return;
+                    }
+                }
+            });
 }
 
 QSize GroupItemWidget::computeSize() const
@@ -54,6 +84,21 @@ void GroupItemWidget::setColor(const QString &color)
         return;
     m_item.color = color;
     update();
+}
+
+void GroupItemWidget::updateFrom(const LayoutItem &item)
+{
+    const QString sig = computeSignature(item);
+    if (sig == m_signature) {
+        if (m_item.color != item.color)
+            setColor(item.color);
+        return;
+    }
+
+    m_item = item;
+    m_title = frameTitle(item);
+    m_signature = sig;
+    rebuildTiles();
 }
 
 void GroupItemWidget::relayoutTiles()
@@ -110,7 +155,10 @@ void GroupItemWidget::clearDragState()
 
 void GroupItemWidget::rebuildTiles()
 {
-    qDeleteAll(m_tiles);
+    for (IconTile *tile : m_tiles) {
+        tile->hide();
+        tile->deleteLater();
+    }
     m_tiles.clear();
     m_dragChildId.clear();
     m_dragChildIndex = -1;
@@ -233,7 +281,7 @@ void GroupItemWidget::paintEvent(QPaintEvent *event)
             const int r = i / cols;
             const int c = i % cols;
             const QRect box(left + c * cellW, top + r * cellH, cellW, cellH);
-            const QIcon icon = IconProvider::instance().icon(m_item.children.at(i).path);
+            const QIcon icon = IconProvider::instance().iconOrRequest(m_item.children.at(i).path);
             const int side = qMin(box.width(), box.height()) - 4;
             if (side <= 6)
                 continue;

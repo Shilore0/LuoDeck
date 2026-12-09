@@ -167,9 +167,9 @@ QVector<Entry> list()
     return out;
 }
 
-QPixmap image(const QString &aumid, int size)
+QImage imageData(const QString &aumid, int size)
 {
-    QPixmap out;
+    QImage out;
 
     ComScope com;
     if (!com.healthy())
@@ -187,9 +187,7 @@ QPixmap image(const QString &aumid, int size)
         HBITMAP bmp = nullptr;
         if (SUCCEEDED(factory->GetImage(want, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &bmp))
             && bmp) {
-            const QImage img = imageFromHBITMAP(bmp);
-            if (!img.isNull())
-                out = QPixmap::fromImage(img);
+            out = imageFromHBITMAP(bmp);
             DeleteObject(bmp);
         }
         factory->Release();
@@ -197,6 +195,11 @@ QPixmap image(const QString &aumid, int size)
     item->Release();
 
     return out;
+}
+
+QPixmap image(const QString &aumid, int size)
+{
+    return QPixmap::fromImage(imageData(aumid, size));
 }
 
 bool activate(const QString &aumid, const QString &args)

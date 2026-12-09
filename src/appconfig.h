@@ -47,6 +47,8 @@ public:
 
     bool load();
     bool save();
+    bool saveNow();
+    void flushSave();
 
     QString language() const { return m_language; }
     QString theme() const { return m_theme; }
@@ -57,6 +59,8 @@ public:
     QSize canvasSize() const { return m_canvas; }
     bool hideDesktopFrame() const { return m_hideDesktopFrame; }
     bool showStartMenu() const { return m_showStartMenu; }
+    bool checkUpdates() const { return m_checkUpdates; }
+    QString updateNotifiedVersion() const { return m_updateNotifiedVersion; }
     // 首次运行是否还没问过"要不要把开始菜单固定项复制过来"
     bool needsStartMenuPrompt() const { return !m_startMenuAsked; }
     void markStartMenuAsked();
@@ -70,6 +74,8 @@ public:
     void setIconSize(int v);
     void setHideDesktopFrame(bool v);
     void setShowStartMenu(bool v);
+    void setCheckUpdates(bool v);
+    void setUpdateNotifiedVersion(const QString &v);
     // 从面板移除某个路径，并记入忽略列表（桌面同步时不再加回来）
     void hidePath(const QString &path);
 
@@ -208,6 +214,8 @@ private:
     bool m_compactHiddenDone = false;
     bool m_showStartMenu = false;       // 是否导入开始菜单的固定项（首次运行由用户决定）
     bool m_startMenuAsked = false;      // 首次运行的询问是否已经问过
+    bool m_checkUpdates = true;
+    QString m_updateNotifiedVersion;
     QStringList m_dismissedPins;        // 用户从面板删掉的固定项，不再自动加回来
     QStringList m_hiddenPaths;
     QVector<LayoutItem> m_items;
@@ -215,6 +223,8 @@ private:
     // 桌面 / 开始菜单目录监听：内容变化后面板即时跟随
     QFileSystemWatcher *m_watcher = nullptr;
     QTimer *m_debounce = nullptr;
+    QTimer *m_saveTimer = nullptr;
+    bool m_saveDirty = false;
     QStringList m_watchDirs;
     QElapsedTimer m_startMenuClock;
 };

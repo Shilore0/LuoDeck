@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -55,6 +56,28 @@ bool shellExecute(const QString &file, const QString &params, const QString &wor
     return ShellExecuteExW(&sei) != FALSE;
 }
 #endif
+
+// 展开 %LOCALAPPDATA% 等环境变量（资源管理器运行 .lnk 会自动展开，CreateProcess 不会）
+QString expandEnvVars(const QString &text)
+{
+#ifdef Q_OS_WIN
+    if (!text.contains(QLatin1Char('%')))
+        return text;
+    const wchar_t *src = reinterpret_cast<const wchar_t *>(text.utf16());
+    const DWORD need = ExpandEnvironmentStringsW(src, nullptr, 0);
+    if (need == 0 || need > 32768)
+        return text;
+    QString out(static_cast<int>(need), QChar());
+    const DWORD written =
+        ExpandEnvironmentStringsW(src, reinterpret_cast<wchar_t *>(out.data()), need);
+    if (written == 0 || written > need)
+        return text;
+    out.resize(static_cast<int>(written - 1));
+    return out;
+#else
+    return text;
+#endif
+}
 
 // bat/cmd/ps1 走的是 shell 命令行：换行符可以直接起新命令，
 // 参数里不允许出现（多行输入框里很容易误粘进来）
@@ -115,6 +138,32 @@ QString resolvePython()
     return QString();
 }
 
+// 沿着 .lnk 快捷方式链条最多跟踪 5 层（带循环保护），返回最终存在的目标路径；
+// 目标不存在或无法解析时停留在最后一个存在的路径（通常是 .lnk 自身）。
+QString resolveShortcutChain(const QString &path)
+{
+    QString current = QFileInfo(path).absoluteFilePath();
+    QSet<QString> visited;
+    for (int depth = 0; depth < 5; ++depth) {
+        const QFileInfo fi(current);
+        if (fi.suffix().compare(QStringLiteral("lnk"), Qt::CaseInsensitive) != 0)
+            break;
+        const QString key = current.toLower();
+        if (visited.contains(key))
+            break;
+        visited.insert(key);
+
+        const QString target = fi.symLinkTarget();
+        if (target.isEmpty())
+            break;
+        const QFileInfo tfi(target);
+        if (!tfi.exists())
+            break;
+        current = tfi.absoluteFilePath();
+    }
+    return current;
+}
+
 } // namespace
 
 bool Launcher::run(const QString &path, const QString &args)
@@ -139,24 +188,26 @@ bool Launcher::run(const QString &path, const QString &args)
         QString program = nativePath;
         QString dir = workDir;
 
-        // .lnk 自己吃不下参数，先解析出目标程序，再把参数给它
+        // .lnk 自己吃不下参数，先沿快捷方式链条解析出最终目标程序，再把参数给它
         if (suffix == "lnk") {
-            const QString target = fi.symLinkTarget();
-            if (!target.isEmpty() && QFileInfo(target).exists()) {
+            const QString target = resolveShortcutChain(fi.absoluteFilePath());
+            if (!target.isEmpty() && target != fi.absoluteFilePath()) {
                 program = QDir::toNativeSeparators(target);
                 dir = QFileInfo(target).absolutePath();
             }
         }
 
+        const QString expanded = expandEnvVars(extra);
         const QString progSuffix = QFileInfo(program).suffix().toLower();
         if (progSuffix == "bat" || progSuffix == "cmd") {
             // 参数原样丢给 shell，由它套 cmd /c ""脚本" 参数"
-            return shellExecute(program, sanitizeArgsForShell(extra), dir, L"open", SW_SHOWNORMAL);
+            return shellExecute(program, sanitizeArgsForShell(expanded), dir, L"open",
+                                SW_SHOWNORMAL);
         }
         if (progSuffix == "ps1") {
             return startWithArgs(QStringLiteral("powershell.exe"),
                                  QStringLiteral("-NoProfile -ExecutionPolicy Bypass -File \"%1\" %2")
-                                     .arg(program, sanitizeArgsForShell(extra)),
+                                     .arg(program, sanitizeArgsForShell(expanded)),
                                  dir);
         }
         if (progSuffix == "py") {
@@ -165,11 +216,12 @@ bool Launcher::run(const QString &path, const QString &args)
                 return false;
             return startWithArgs(python,
                                  QStringLiteral("\"%1\" %2")
-                                     .arg(program, sanitizeArgsForShell(extra)),
+                                     .arg(program, sanitizeArgsForShell(expanded)),
                                  dir);
         }
         if (progSuffix == "exe" || progSuffix.isEmpty()) {
-            return startWithArgs(program, extra, dir);
+            // 不能套 CREATE_NO_WINDOW + SW_HIDE，否则 GUI 主窗口会被隐藏；走 shell 打开
+            return shellExecute(program, expanded, dir, L"open", SW_SHOWNORMAL);
         }
         // 其它类型没有"命令行参数"这回事，按普通方式打开
     }
@@ -213,12 +265,12 @@ bool Launcher::runAsAdmin(const QString &path, const QString &args)
 
     QString file = fi.absoluteFilePath();
     QString dir = fi.absolutePath();
-    const QString params = sanitizeArgsForShell(args);
+    const QString params = sanitizeArgsForShell(expandEnvVars(args));
 
-    // .lnk 提权要提权它指向的那个程序，参数得我们自己接上去
+    // .lnk 提权要提权它最终指向的那个程序，参数得我们自己接上去
     if (fi.suffix().compare(QStringLiteral("lnk"), Qt::CaseInsensitive) == 0) {
-        const QString target = fi.symLinkTarget();
-        if (!target.isEmpty() && QFileInfo(target).exists()) {
+        const QString target = resolveShortcutChain(fi.absoluteFilePath());
+        if (!target.isEmpty() && target != fi.absoluteFilePath()) {
             file = target;
             dir = QFileInfo(target).absolutePath();
         }
@@ -265,7 +317,8 @@ void Launcher::revealInExplorer(const QString &path)
         return;
     }
 
-    const QFileInfo fi(path);
+    const QString resolved = resolveShortcutChain(path);
+    const QFileInfo fi(resolved);
     const QString native = QDir::toNativeSeparators(fi.absoluteFilePath());
 
     // 以前是 startDetached("explorer.exe", {"/select,", path})：一是 /select, 被拆成了
@@ -274,7 +327,7 @@ void Launcher::revealInExplorer(const QString &path)
     const HRESULT hrCo = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const bool uninit = SUCCEEDED(hrCo) && hrCo != S_FALSE;
 
-    ITEMIDLIST *pidl = ILCreateFromPathW(reinterpret_cast<PCWSTR>(native.utf16()));
+    PIDLIST_ABSOLUTE pidl = ILCreateFromPathW(reinterpret_cast<PCWSTR>(native.utf16()));
     if (pidl) {
         const HRESULT hr = SHOpenFolderAndSelectItems(pidl, 0, nullptr, 0);
         ILFree(pidl);
@@ -296,7 +349,8 @@ void Launcher::revealInExplorer(const QString &path)
 
 void Launcher::openContainingFolder(const QString &path)
 {
-    const QFileInfo fi(path);
+    const QString resolved = resolveShortcutChain(path);
+    const QFileInfo fi(resolved);
     QDesktopServices::openUrl(QUrl::fromLocalFile(fi.isDir() ? fi.absoluteFilePath()
                                                               : fi.absolutePath()));
 }

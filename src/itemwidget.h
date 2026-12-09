@@ -22,6 +22,8 @@ public:
 
     // 短暂高亮一次（新加入/拖入时用来确认位置）
     void flashHighlight();
+    void setKeyboardFocus(bool on);
+    bool hasKeyboardFocus() const { return m_kbFocus; }
 
 signals:
     void activated(const QString &id);
@@ -44,4 +46,5 @@ private:
     bool m_pressing = false;
     bool m_dragging = false;
     bool m_highlighted = false;
+    bool m_kbFocus = false;
 };

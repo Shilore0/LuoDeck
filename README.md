@@ -2,7 +2,7 @@
 
 > 一个更快的 Windows 图标启动面板。文件夹框内直接点击、框可拖动、名字与边框颜色可自定义、桌面图标自动收纳。
 
-**当前版本：v1.03** · [下载最新版](https://github.com/Shilore0/LuoDeck/releases/latest)（`LuoDeck-v1.03-win64.zip`，免安装，解压即用）
+**当前版本：v1.04** · [下载最新版](https://github.com/Shilore0/LuoDeck/releases/latest)（`LuoDeck-v1.04-win64.zip`，免安装，解压即用）
 
 LuoDeck 常驻托盘，按热键弹出自由布局的图标面板。相对 Windows 开始菜单的改进：
 
@@ -22,7 +22,7 @@ LuoDeck 常驻托盘，按热键弹出自由布局的图标面板。相对 Windo
 
 ## 下载与运行
 
-1. 到 [Releases](https://github.com/Shilore0/LuoDeck/releases) 下载 `LuoDeck-v1.03-win64.zip`（约 12MB，自带 Qt 运行库）；
+1. 到 [Releases](https://github.com/Shilore0/LuoDeck/releases) 下载 `LuoDeck-v1.04-win64.zip`（约 12MB，自带 Qt 运行库）；
 2. 解压到任意目录（**路径不要带中文**更稳妥），运行 `LuoDeck.exe`；
 3. 程序只在托盘驻留：点托盘图标或按热键 `Ctrl+Space` 唤出面板；
 4. 首次运行会问一次「要不要把开始菜单里已固定的程序也放进来？」。
@@ -36,6 +36,9 @@ LuoDeck 常驻托盘，按热键弹出自由布局的图标面板。相对 Windo
 | 热键（默认 `Ctrl+Space`） | 唤出 / 收起面板（程序启动后**只驻留托盘，不主动弹面板**） |
 | 热键（默认 `Ctrl+Alt+L`） | 把**资源管理器或桌面上当前选中的文件/图标**加入面板（无需拖拽；桌面上的项会进「桌面」框） |
 | **F5** | 一键整理布局：先排框、再排图标，全部按格子重新摆一遍（效果同右键 → 整理布局） |
+| **直接打字** / **Ctrl+F** | 呼出面板内超级模糊搜索（支持跳字子序列如 `wx` → `Weixin`、`ppt` → `PowerPoint`、`bhqh` → `崩坏服务器切换器`，拼写容错如 `chorme` → `Chrome`，以及按文件名、分组名、空格多词组合）；`↑↓` / `PageUp` / `PageDown` 选择，`Enter` 启动，`Ctrl+Enter` 提权启动，`Esc` 退回面板 |
+| **方向键 / Tab / Home / End** | 面板键盘导航；选中后按 `Enter` 打开 / 展开，`Ctrl+Enter` 提权启动，`Menu` / `Shift+F10` 打开右键菜单 |
+| 展开弹层内按 **方向键 / Enter** | 弹层内上下左右选图标并回车启动（第一行按 `↑` 可回到搜索框） |
 | 单击框内图标 | 直接启动 |
 | 单击框（图标以外的空白/标题区域） | 展开该框，显示全部图标 |
 | 按住拖动 | 移动框或单个图标；**松手自动吸附到格子**（手机桌面那种，不会歪着放） |
@@ -58,10 +61,10 @@ LuoDeck 常驻托盘，按热键弹出自由布局的图标面板。相对 Windo
 | 右键框 → 按名称排序 / 清空这个框 | 整理框内图标 |
 | 右键框 → 文件夹设置… | 改名字、选边框颜色（系统「桌面」框这两项为灰色不可改） |
 | 右键框 → 显示容量 | 自己建的框和系统「桌面」框都能设：2×1 / 2×2 / 3×2 / 3×3 / 3×4 / 4×3 / 4×4 / 5×4，还有「自动（按图标数量）」可改回自动；设过容量后不再被自动调整 |
-| 右键图标 | 打开 / **以管理员身份运行** / 打开所在位置 / **启动参数…** / 重命名 / 移除（框内图标、展开弹层里的图标也是这套菜单） |
+| 右键图标 | 打开 / **以管理员身份运行** / 打开所在位置（遇到 `.lnk` 快捷方式含多层嵌套会自动追踪并定位到最终目标 `.exe` 或目录；目标不存在时回退定位快捷方式本身） / **启动参数…** / 重命名 / 移除（框内图标、展开弹层里的图标也是这套菜单） |
 | 右键图标 → 以管理员身份运行 | 走 UAC 提权（`ShellExecuteEx` 的 `runas` 动词）；`.bat`/`.cmd` 由 shell 提权运行，`.ps1`/`.py` 先换成对应的解释器再提权；商店应用不支持提权，会提示一句 |
 | 右键图标 → 启动参数… | 弹窗里会写明这个图标的名字、真实路径、快捷方式指向的目标；参数原样接在程序后面：`-server 127.0.0.1:8080`、`"我的 存档"` 都行；`.exe`/`.bat`/`.cmd`/`.ps1`/`.py` 生效，**快捷方式会先解析出目标程序再加参数**；清空即取消 |
-| 托盘图标右键 | 显示面板 / **设置** / **导入开始菜单固定项**（可勾选）/ 重新加载 / 打开配置目录 / 退出 |
+| 托盘图标右键 | 显示面板 / **设置** / **导入开始菜单固定项**（可勾选）/ **检查更新** / 重新加载 / 打开配置目录 / 退出 |
 | 首次运行时的询问 | 「要不要把开始菜单里已固定的程序也放进来？」选一次即定，之后不再打扰 |
 
 ## 文件夹与配色
@@ -209,8 +212,17 @@ Documents\LuoDeck\
 
 依赖：Qt 6.x（msvc2022_64）、Visual Studio Build Tools 2022（MSVC）、Windows 10/11。
 
-双击 `build.bat`，产物在 `bin\LuoDeck.exe`（版本号写在 `src/version.h` 和 `LuoDeck.pro` 的 `VERSION`，两处保持一致）。
+双击 `build.bat`，产物在 `bin\LuoDeck.exe`（版本号只在 `src/version.h` 维护，`LuoDeck.rc` 和界面显示会自动同步）。
 Qt 装在别处就改 `build.bat` 顶部的 `QTBIN`。
+
+运行核心单元测试（`tests/tst_core.pro`）：
+
+```bat
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+set PATH=C:\Qt\6.11.2\msvc2022_64\bin;%PATH%
+mkdir build-tests & cd build-tests
+qmake ..\tests\tst_core.pro CONFIG+=release && nmake && release\tst_core.exe -o -,txt
+```
 
 首次编译后部署 Qt 运行时：
 
@@ -227,22 +239,27 @@ C:\Qt\6.11.2\msvc2022_64\bin\windeployqt.exe --release --no-translations --no-sy
 LuoDeck.pro              qmake 工程
 build.bat                一键构建
 src/
-  version.h              版本号
+  version.h              版本号（唯一维护点）
+  versionutil.h          语义版本号比较
   main.cpp               入口与单实例
-  mainwindow.*           面板容器、托盘、设置入口、自动隐藏、滚动
-  canvaswidget.*         自由布局画布：拖放、右键菜单、位置持久化
+  mainwindow.*           面板容器、托盘、设置入口、自动隐藏、滚动、搜索与更新入口
+  canvaswidget.*         自由布局画布：增量刷新、拖放、键盘导航、右键菜单、位置持久化
   layoutengine.*         布局计算：占位矩形、找空位（新图标不压框）
-  itemwidget.*           可拖动图标基类（短按=激活，拖动=移动）
+  itemwidget.*           可拖动图标基类（短按=激活，拖动=移动，键盘焦点绘制）
   appitemwidget.*        单图标绘制
   groupitemwidget.*      框：标题、边框配色、网格、容量与溢出、拖出拆解
-  grouppopup.*           展开的框（显示名称 + 全部图标）
+  grouppopup.*           展开的框（显示名称 + 全部图标 + 键盘导航）
   foldersettingsdialog.* 文件夹设置：改名 + 选颜色（系统框只读）
   icontile.*             框内小图标
-  settingsdialog.*       设置：主题 / 语言 / 热键 / Python / 隐藏桌面框 / 开机自启
-  appconfig.*            配置读写、桌面同步、分组目录与快捷方式镜像
+  pinyin.*               GB2312 汉字拼音首字母与词首字母提取
+  searchindex.*          搜索索引与打分排序
+  searchoverlay.*        面板内打字搜索浮层
+  updatechecker.*        GitHub Releases 最新版本查询
+  settingsdialog.*       设置：主题 / 语言 / 热键 / Python / 隐藏桌面框 / 开机自启 / 自动检查更新
+  appconfig.*            配置读写（防抖合并写盘）、桌面同步、分组目录与快捷方式镜像
   theme.*                主题 → QSS
   i18n.*                 多语言
-  iconprovider.*         系统图标提取与缓存
+  iconprovider.*         系统图标后台线程提取与缓存
   launcher.*             启动分发
   hotkey.*               RegisterHotKey 全局热键
   shellintegration.*     右键菜单集成、开机自启（HKCU 注册表）
@@ -250,6 +267,9 @@ src/
   winapps.*              Windows 商店（UWP）应用：枚举 / 图标 / 激活
   winappdialog.*         「添加 Windows 应用」选择框
   metrics.h              尺寸常量
+tests/
+  tst_core.pro           核心逻辑 Qt Test 工程
+  tst_core.cpp           布局、拼音首字母、搜索排序与版本比较单元测试
 ```
 
 ## 路线图
@@ -273,11 +293,32 @@ src/
 - [x] 桌面框只读（不接受手动拖入/添加）
 - [x] 热键把资源管理器选中项加入面板
 - [x] 安全加固：分组目录路径校验、配置损坏自动备份、启动参数过滤、全局热键防误吞按键
+- [x] 搜索过滤（超级模糊搜索：打字直搜、拼音首字母、跳字子序列、拼写容错与空格多词）
+- [x] 键盘导航（主面板方向键 / Tab / Enter / Ctrl+Enter / Menu 与弹层方向键）
+- [x] 检查更新（启动及每 24 小时向 GitHub Releases 查询并托盘提醒）
+- [x] 图标后台线程加载（避免慢盘/大量快捷方式阻塞界面）
+- [x] 画布增量刷新（减少重建闪烁与开销）
 - [ ] 多面板分页
-- [ ] 搜索过滤
 - [ ] 文件夹之间互相拖拽合并
 
 ## 版本历史
+
+### v1.04（2026-12-09）
+
+- **性能优化**：
+  - 图标提取改为后台线程池异步执行（独立初始化 COM），未就绪时先显示占位方块，取完通过信号回填，不再阻塞界面；
+  - 修复磁盘图标缓存命中不更新修改时间导致按创建时间淘汰的问题（真正按最近使用时间保留）；
+  - 画布改为按项 id 增量刷新，保留未变动的控件，避免频繁整页销毁重建；
+  - `AppConfig::save()` 改为 400ms 防抖合并写盘，退出与注销/关机时强制刷盘；
+  - 统一版本号只维护在 `src/version.h`，`LuoDeck.rc` 直接引用其中的宏；
+  - 新增 `tests/tst_core` 单元测试（覆盖布局引擎、拼音首字母、搜索排序与版本比较）。
+- **新功能**：
+  - **超级模糊搜索**：面板呼出后直接打字或按 `Ctrl+F` 弹出搜索浮层，支持跳字子序列（如 `wx` → `Weixin`、`ppt` → `PowerPoint`、`bhqh` → `崩坏服务器切换器`）、拼写容错（如 `chorme` → `Chrome`）、拼音首字母与驼峰词首、按真实文件名/分组名/路径及空格多词组合过滤，改名项同时提示原文件名（如 `office (PowerPoint)`），展开弹层同样接入该搜索引擎；`Enter` 启动、`Ctrl+Enter` 提权启动；
+  - **键盘导航**：主面板支持方向键 / `Tab` / `Home` / `End` / `Enter` / `Ctrl+Enter` / `Menu`（或 `Shift+F10`），展开弹层内同样支持方向键与回车启动；
+  - **检查更新**：启动后与每隔 24 小时自动查询 GitHub Releases 最新版本（可在「设置」开关），发现新版本时在托盘菜单顶部提示并在通知栏点击直达下载页，也支持托盘菜单手动「检查更新」；
+- **快捷方式目标定位优化**：右键「打开所在位置」遇到 `.lnk` 快捷方式（含多层嵌套快捷方式）时，自动沿目标链追踪并直接在资源管理器中定位选中最终 `.exe` 或目录（目标不存在时回退定位快捷方式本身）；带参启动与提权运行同步支持多层快捷方式解析；
+- **桌面隐藏兼容与带参启动修复**：隐藏「桌面」框时允许将桌面快捷方式单独添加进面板顶层而不再被后台同步移除；带参启动 `.exe` 改走 `ShellExecuteEx`（`SW_SHOWNORMAL`）并自动展开 `%LOCALAPPDATA%` 等环境变量，避免隐藏 GUI 窗口或环境变量未展开导致参数失效；
+- 版本号 1.03 → 1.04。
 
 ### v1.03（2026-11-27）
 

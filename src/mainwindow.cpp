@@ -5,9 +5,12 @@
 #include "hotkey.h"
 #include "i18n.h"
 #include "iconprovider.h"
+#include "launcher.h"
+#include "searchoverlay.h"
 #include "settingsdialog.h"
 #include "shellselection.h"
 #include "theme.h"
+#include "updatechecker.h"
 #include "version.h"
 #include "windowfx.h"
 
@@ -22,6 +25,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QPainter>
+#include <QResizeEvent>
 #include <QScreen>
 #include <QShortcut>
 #include <QSystemTrayIcon>
@@ -34,6 +38,7 @@ MainWindow::MainWindow(QWidget *parent)
     setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint
                    | Qt::NoDropShadowWindowHint);
     setAttribute(Qt::WA_TranslucentBackground, true);
+    setFocusPolicy(Qt::StrongFocus);
     setWindowTitle("LuoDeck");
 
     // 画布直接作为子控件铺在面板里：内容比窗口高时靠自己滚动，
@@ -67,6 +72,25 @@ MainWindow::MainWindow(QWidget *parent)
     arrangeShortcut->setContext(Qt::WindowShortcut);
     connect(arrangeShortcut, &QShortcut::activated, this, &MainWindow::arrangeLayout);
 
+    m_search = new SearchOverlay(this);
+    m_search->hide();
+    connect(m_search, &SearchOverlay::launchRequested, this,
+            [this](const QString &path, const QString &args, bool admin) {
+                hidePanel();
+                if (admin) {
+                    if (!Launcher::runAsAdmin(path, args))
+                        notify(QStringLiteral("LuoDeck"),
+                               I18n::instance().t(QStringLiteral("launch.admin_failed"),
+                                                  QFileInfo(path).fileName()));
+                } else {
+                    if (!Launcher::run(path, args))
+                        notify(QStringLiteral("LuoDeck"),
+                               I18n::instance().t(QStringLiteral("launch.failed"),
+                                                  QFileInfo(path).fileName()));
+                }
+            });
+    connect(m_search, &SearchOverlay::dismissed, this, [this] { updateWindowSize(); });
+
     applyTheme();
 }
 
@@ -84,11 +108,17 @@ void MainWindow::updateWindowSize()
     const int maxW = qMax(360, avail.width() - 80);
     const int maxH = qMax(260, avail.height() - 80);
 
-    const int w = qMin(canvasSize.width() + 28, maxW);
-    const int h = qMin(canvasSize.height() + 28, maxH);
+    int w = qMin(canvasSize.width() + 28, maxW);
+    int h = qMin(canvasSize.height() + 28, maxH);
+    if (m_search && m_search->isActive()) {
+        w = qMin(maxW, qMax(w, 460));
+        h = qMin(maxH, qMax(h, 400));
+    }
 
     if (size() != QSize(w, h))
         resize(w, h);
+    if (isVisible())
+        clampToScreen();
 
     // 画布铺满可视宽度；高度按内容给，超出窗口的部分靠滚动看
     const int viewW = qMax(200, w - 28);
@@ -195,9 +225,50 @@ void MainWindow::paintEvent(QPaintEvent *event)
     }
 }
 
+void MainWindow::clampToScreen()
+{
+    QScreen *screen = QGuiApplication::screenAt(geometry().center());
+    if (!screen)
+        screen = QGuiApplication::screenAt(QCursor::pos());
+    if (!screen)
+        screen = QGuiApplication::primaryScreen();
+    if (!screen)
+        return;
+
+    const QRect avail = screen->availableGeometry();
+    const int x = qBound(avail.left() + 8, this->x(),
+                         qMax(avail.left() + 8, avail.right() - width() - 8));
+    const int y = qBound(avail.top() + 8, this->y(),
+                         qMax(avail.top() + 8, avail.bottom() - height() - 8));
+    if (x != this->x() || y != this->y())
+        move(x, y);
+}
+
+void MainWindow::openSearch(const QString &initialText)
+{
+    if (!m_search)
+        return;
+    if (m_canvas)
+        m_canvas->closePopup();
+    m_search->open(initialText);
+    m_search->setGeometry(rect().adjusted(8, 8, -8, -8));
+    updateWindowSize();
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    if (m_search)
+        m_search->setGeometry(rect().adjusted(8, 8, -8, -8));
+}
+
 void MainWindow::showPanel()
 {
     m_allowAutoHide = false;
+    if (m_search && m_search->isActive())
+        m_search->dismiss();
+    if (m_canvas)
+        m_canvas->clearKeyboardFocus();
 
     // 桌面 / 开始菜单目录可能在程序运行期间变过，每次弹出时对一次账
     AppConfig::instance().refreshDesktop();
@@ -260,6 +331,8 @@ void MainWindow::releasePanel()
 
 void MainWindow::hidePanel()
 {
+    if (m_search && m_search->isActive())
+        m_search->dismiss();
     if (m_canvas)
         m_canvas->closePopup();
     hide();
@@ -279,7 +352,7 @@ void MainWindow::reload()
     AppConfig::instance().refreshDesktop();
     AppConfig::instance().refreshPinned();
     updateWindowSize();
-    m_canvas->rebuildLayout();
+    m_canvas->rebuildLayout(true);
     update();
 }
 
@@ -301,16 +374,40 @@ void MainWindow::arrangeLayout()
 void MainWindow::retranslateUi()
 {
     rebuildTrayMenu();
+    if (m_search)
+        m_search->retranslateUi();
     if (m_canvas)
-        m_canvas->rebuildLayout();
+        m_canvas->rebuildLayout(true);
     update();
 }
 
 void MainWindow::keyPressEvent(QKeyEvent *event)
 {
     if (event->key() == Qt::Key_Escape) {
+        if (m_search && m_search->isActive()) {
+            m_search->dismiss();
+            return;
+        }
         hidePanel();
         return;
+    }
+    if (m_search && m_search->isActive()) {
+        QWidget::keyPressEvent(event);
+        return;
+    }
+    if (m_canvas && m_canvas->handleNavKey(event))
+        return;
+
+    if ((event->modifiers() & Qt::ControlModifier) && event->key() == Qt::Key_F) {
+        openSearch();
+        return;
+    }
+    if (!(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
+        const QString text = event->text();
+        if (!text.isEmpty() && text.at(0).isPrint() && !text.at(0).isSpace()) {
+            openSearch(text);
+            return;
+        }
     }
     QWidget::keyPressEvent(event);
 }
@@ -477,6 +574,13 @@ void MainWindow::rebuildTrayMenu()
         return;
 
     m_trayMenu->clear();
+    if (!m_updateVersion.isEmpty()) {
+        m_trayMenu->addAction(
+            I18n::instance().t("tray.update_available", m_updateVersion), this, [this] {
+                QDesktopServices::openUrl(QUrl(m_updateUrl));
+            });
+        m_trayMenu->addSeparator();
+    }
     m_trayMenu->addAction(I18n::instance().t("tray.show"), this, &MainWindow::toggleVisible);
     m_trayMenu->addAction(I18n::instance().t("tray.settings"), this, &MainWindow::openSettings);
     m_trayMenu->addSeparator();
@@ -488,6 +592,10 @@ void MainWindow::rebuildTrayMenu()
     });
     m_trayMenu->addAction(menuImport);
 
+    m_trayMenu->addAction(I18n::instance().t("tray.check_update"), this, [this] {
+        if (m_updater)
+            m_updater->check(true);
+    });
     m_trayMenu->addAction(I18n::instance().t("tray.reload"), this, &MainWindow::reload);
     m_trayMenu->addAction(I18n::instance().t("tray.config_dir"), this, [] {
         QDesktopServices::openUrl(QUrl::fromLocalFile(AppConfig::instance().dataDir()));
@@ -536,12 +644,71 @@ void MainWindow::installTray()
                 if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
                     toggleVisible();
             });
+    connect(m_tray, &QSystemTrayIcon::messageClicked, this, [this] {
+        if (!m_pendingMessageUrl.isEmpty()) {
+            const QString u = m_pendingMessageUrl;
+            m_pendingMessageUrl.clear();
+            QDesktopServices::openUrl(QUrl(u));
+        }
+    });
 
     m_tray->show();
 }
 
+void MainWindow::startUpdateChecks()
+{
+    if (!m_updater) {
+        m_updater = new UpdateChecker(this);
+        connect(m_updater, &UpdateChecker::updateAvailable, this,
+                [this](const QString &ver, const QString &url, bool manual) {
+                    m_updateVersion = ver;
+                    m_updateUrl = url;
+                    rebuildTrayMenu();
+
+                    AppConfig &cfg = AppConfig::instance();
+                    if (manual || cfg.updateNotifiedVersion() != ver) {
+                        cfg.setUpdateNotifiedVersion(ver);
+                        notify(QStringLiteral("LuoDeck"),
+                               I18n::instance().t(QStringLiteral("update.available"))
+                                   .arg(ver, QStringLiteral(LUODECK_VERSION)));
+                        m_pendingMessageUrl = url;
+                    }
+                });
+        connect(m_updater, &UpdateChecker::upToDate, this,
+                [this](const QString &cur, bool manual) {
+                    if (manual) {
+                        notify(QStringLiteral("LuoDeck"),
+                               I18n::instance().t(QStringLiteral("update.latest"), cur));
+                    }
+                });
+        connect(m_updater, &UpdateChecker::failed, this,
+                [this](const QString &err, bool manual) {
+                    if (manual) {
+                        notify(QStringLiteral("LuoDeck"),
+                               I18n::instance().t(QStringLiteral("update.failed"), err));
+                    }
+                });
+    }
+
+    QTimer::singleShot(15000, this, [this] {
+        if (AppConfig::instance().checkUpdates())
+            m_updater->check(false);
+    });
+
+    if (!m_updateTimer) {
+        m_updateTimer = new QTimer(this);
+        m_updateTimer->setInterval(24 * 60 * 60 * 1000);
+        connect(m_updateTimer, &QTimer::timeout, this, [this] {
+            if (AppConfig::instance().checkUpdates())
+                m_updater->check(false);
+        });
+        m_updateTimer->start();
+    }
+}
+
 void MainWindow::notify(const QString &title, const QString &body)
 {
+    m_pendingMessageUrl.clear();
     if (m_tray)
         m_tray->showMessage(title, body, QSystemTrayIcon::Information, 7000);
 }

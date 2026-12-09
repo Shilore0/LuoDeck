@@ -7,7 +7,11 @@
 class CanvasWidget;
 class Hotkey;
 class QMenu;
+class QResizeEvent;
 class QSystemTrayIcon;
+class QTimer;
+class SearchOverlay;
+class UpdateChecker;
 
 class MainWindow : public QWidget
 {
@@ -17,6 +21,7 @@ public:
     ~MainWindow() override;
 
     void installTray();
+    void startUpdateChecks();
     // 只在第一次运行时问一次：要不要把开始菜单的固定项复制过来
     void askFirstRunImport();
     void setupHotkey();
@@ -45,13 +50,21 @@ public slots:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     bool event(QEvent *event) override;
+    bool focusNextPrevChild(bool next) override
+    {
+        Q_UNUSED(next)
+        return false;
+    }
 
 private:
     void rebuildTrayMenu();
     void updateWindowSize();
+    void clampToScreen();
+    void openSearch(const QString &initialText = QString());
     void applyScroll();
     void scrollTo(int y);
     void scrollXTo(int x);
@@ -63,6 +76,12 @@ private:
     QMenu *m_trayMenu = nullptr;
     Hotkey *m_hotkey = nullptr;
     Hotkey *m_hotkeyAdd = nullptr;
+    SearchOverlay *m_search = nullptr;
+    UpdateChecker *m_updater = nullptr;
+    QTimer *m_updateTimer = nullptr;
+    QString m_updateVersion;
+    QString m_updateUrl;
+    QString m_pendingMessageUrl;
     bool m_allowAutoHide = true;
     // 对话框嵌套计数：>0 时面板钉住不收（设置、文件选择框都可能叠着开）
     int m_panelHold = 0;

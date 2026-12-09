@@ -17,10 +17,12 @@ class CanvasWidget : public QWidget
 public:
     explicit CanvasWidget(QWidget *parent = nullptr);
 
-    void rebuildLayout();
+    void rebuildLayout(bool force = false);
     void scheduleRebuild();
     bool isPopupOpen() const;
     void closePopup();
+    bool handleNavKey(QKeyEvent *event);
+    void clearKeyboardFocus();
 
     // 加入新内容后把它滚进视野并闪一下，让用户确认"加进去了"
     void flashItem(const QString &id);
@@ -66,6 +68,7 @@ private:
     void renameItemDialog(const QString &id);
     void editArgsDialog(const QString &id);
     void ensureVisible(const QString &id);
+    void setKeyboardId(const QString &id);
 
     QHash<QString, class ItemWidget *> m_itemWidgets;
     QHash<QString, GroupItemWidget *> m_groupWidgets;
@@ -74,5 +77,6 @@ private:
     QPointer<GroupPopup> m_popup;
     QString m_pendingFlash;
     QString m_dropTarget;
+    QString m_kbId;
     bool m_rebuildPending = false;
 };

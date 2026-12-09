@@ -169,6 +169,22 @@ SettingsDialog::SettingsDialog(QWidget *parent)
 
     root->addLayout(bootBox);
 
+    auto *updateBox = new QVBoxLayout;
+    updateBox->setContentsMargins(0, 2, 0, 0);
+    updateBox->setSpacing(2);
+
+    m_checkUpdates = new QCheckBox(I18n::instance().t("settings.check_updates"), this);
+    m_checkUpdates->setChecked(cfg.checkUpdates());
+    updateBox->addWidget(m_checkUpdates);
+
+    auto *updateNote = new QLabel(I18n::instance().t("settings.check_updates_note"), this);
+    updateNote->setWordWrap(true);
+    updateNote->setStyleSheet(QString("color: %1; font-size: 12px;")
+                                  .arg(Theme::instance().color("textMuted").name(QColor::HexRgb)));
+    updateBox->addWidget(updateNote);
+
+    root->addLayout(updateBox);
+
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     buttons->button(QDialogButtonBox::Ok)->setText(I18n::instance().t("settings.ok"));
     buttons->button(QDialogButtonBox::Cancel)->setText(I18n::instance().t("settings.cancel"));
@@ -231,6 +247,9 @@ void SettingsDialog::applyAndClose()
 
     if (m_autoStart)
         ShellIntegration::setAutoStart(m_autoStart->isChecked());
+
+    if (m_checkUpdates && m_checkUpdates->isChecked() != cfg.checkUpdates())
+        cfg.setCheckUpdates(m_checkUpdates->isChecked());
 
     accept();
 }

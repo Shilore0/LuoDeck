@@ -4,8 +4,7 @@ CONFIG += c++17
 TEMPLATE = app
 TARGET = LuoDeck
 
-# 语义化版本，写进 exe 的产品元数据；界面显示的版本号在 src/version.h（1.02 ↔ 1.0.2）
-VERSION = 1.0.3
+# 版本号只在 src/version.h 维护
 QMAKE_TARGET_COMPANY = "LuoDeck"
 QMAKE_TARGET_PRODUCT = "LuoDeck"
 QMAKE_TARGET_DESCRIPTION = "Windows 图标启动面板"
@@ -39,10 +38,15 @@ SOURCES += \
     src/layoutengine.cpp \
     src/hotkey.cpp \
     src/winapps.cpp \
-    src/winappdialog.cpp
+    src/winappdialog.cpp \
+    src/pinyin.cpp \
+    src/searchindex.cpp \
+    src/searchoverlay.cpp \
+    src/updatechecker.cpp
 
 HEADERS += \
     src/version.h \
+    src/versionutil.h \
     src/mainwindow.h \
     src/canvaswidget.h \
     src/itemwidget.h \
@@ -64,7 +68,11 @@ HEADERS += \
     src/hotkey.h \
     src/metrics.h \
     src/winapps.h \
-    src/winappdialog.h
+    src/winappdialog.h \
+    src/pinyin.h \
+    src/searchindex.h \
+    src/searchoverlay.h \
+    src/updatechecker.h
 
 win32 {
     LIBS += -luser32 -lshell32 -lole32 -loleaut32 -luuid -ldwmapi -lgdi32

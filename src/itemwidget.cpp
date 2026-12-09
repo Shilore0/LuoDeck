@@ -26,14 +26,29 @@ void ItemWidget::flashHighlight()
     });
 }
 
+void ItemWidget::setKeyboardFocus(bool on)
+{
+    if (m_kbFocus == on)
+        return;
+    m_kbFocus = on;
+    update();
+}
+
 void ItemWidget::paintHighlight(QPainter &p, int radius) const
 {
-    if (!m_highlighted)
+    if (!m_highlighted && !m_kbFocus)
         return;
 
     QColor glow = Theme::instance().color("accent");
-    glow.setAlpha(210);
-    p.setBrush(Qt::NoBrush);
+    if (m_kbFocus) {
+        QColor fill = glow;
+        fill.setAlpha(28);
+        p.setBrush(fill);
+        glow.setAlpha(255);
+    } else {
+        p.setBrush(Qt::NoBrush);
+        glow.setAlpha(210);
+    }
     p.setPen(QPen(glow, 2.0));
     p.drawRoundedRect(QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5), radius, radius);
 }

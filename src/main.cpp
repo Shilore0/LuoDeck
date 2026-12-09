@@ -2,10 +2,12 @@
 
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QSessionManager>
 #include <QSharedPointer>
 
 #include "appconfig.h"
 #include "i18n.h"
+#include "iconprovider.h"
 #include "mainwindow.h"
 #include "theme.h"
 #include "version.h"
@@ -87,6 +89,13 @@ int main(int argc, char *argv[])
         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 
     QApplication app(argc, argv);
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
+        IconProvider::instance().shutdown();
+        AppConfig::instance().flushSave();
+    });
+    QObject::connect(&app, &QGuiApplication::commitDataRequest, [](QSessionManager &) {
+        AppConfig::instance().flushSave();
+    });
     app.setApplicationName(QStringLiteral("LuoDeck"));
     app.setApplicationDisplayName(QStringLiteral("LuoDeck v" LUODECK_VERSION));
     app.setOrganizationName(QStringLiteral("LuoDeck"));
@@ -120,6 +129,7 @@ int main(int argc, char *argv[])
 
     MainWindow window;
     window.installTray();
+    window.startUpdateChecks();
     startInstanceServer(&window);
     window.setupHotkey();
 

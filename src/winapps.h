@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QImage>
 #include <QPixmap>
 #include <QString>
 #include <QVector>
@@ -25,7 +26,8 @@ QString aumidFromPath(const QString &path);
 // 已安装的商店应用（拿不到就返回空）
 QVector<Entry> list();
 
-// shell 里的"磁贴图"（带透明通道），拿不到返回空
+// shell 里的"磁贴图"（带透明通道），拿不到返回空；imageData 可在工作线程调用
+QImage imageData(const QString &aumid, int size);
 QPixmap image(const QString &aumid, int size);
 
 // 按 AUMID 启动；args 会作为命令行参数传给应用

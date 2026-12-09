@@ -1,7 +1,8 @@
 #pragma once
 
-// 版本号统一在这里改；.pro 里的 VERSION 会写进 exe 的产品信息，
-// 界面（托盘 tooltip / 设置对话框）读这个宏
-#define LUODECK_VERSION "1.03"
+// 版本号统一在这里改；exe 的产品元数据（LuoDeck.rc）和界面显示都读这里的宏
+#define LUODECK_VERSION "1.04"
 #define LUODECK_VERSION_MAJOR 1
-#define LUODECK_VERSION_MINOR 3
+#define LUODECK_VERSION_MINOR 4
+#define LUODECK_FILEVERSION 1,0,4,0
+#define LUODECK_FILEVERSION_STR "1.0.4.0"

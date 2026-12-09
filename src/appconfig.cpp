@@ -348,6 +348,8 @@ bool AppConfig::load()
     m_showStartMenu = root.value("showStartMenu").toBool(false);
     // 老用户早就导入过了，默认视为"已问过"，不要在新版第一次启动时弹框
     m_startMenuAsked = root.value("startMenuAsked").toBool(true);
+    m_checkUpdates = root.value("checkUpdates").toBool(true);
+    m_updateNotifiedVersion = root.value("updateNotifiedVersion").toString();
 
     m_hiddenPaths.clear();
     const QJsonArray hidden = root.value("hiddenPaths").toArray();
@@ -433,6 +435,25 @@ bool AppConfig::load()
 
 bool AppConfig::save()
 {
+    m_saveDirty = true;
+    if (!m_saveTimer) {
+        m_saveTimer = new QTimer(this);
+        m_saveTimer->setSingleShot(true);
+        m_saveTimer->setInterval(400);
+        connect(m_saveTimer, &QTimer::timeout, this, &AppConfig::saveNow);
+    }
+    m_saveTimer->start();
+    return true;
+}
+
+void AppConfig::flushSave()
+{
+    if (m_saveDirty)
+        saveNow();
+}
+
+bool AppConfig::saveNow()
+{
     if (m_dataDir.isEmpty())
         ensureDirectories();
 
@@ -448,6 +469,9 @@ bool AppConfig::save()
     root.insert("compactHiddenDone", m_compactHiddenDone);
     root.insert("showStartMenu", m_showStartMenu);
     root.insert("startMenuAsked", m_startMenuAsked);
+    root.insert("checkUpdates", m_checkUpdates);
+    if (!m_updateNotifiedVersion.isEmpty())
+        root.insert("updateNotifiedVersion", m_updateNotifiedVersion);
 
     QJsonArray hiddenArr;
     for (const QString &p : m_hiddenPaths)
@@ -479,6 +503,9 @@ bool AppConfig::save()
         qWarning() << "LuoDeck: config write failed (disk full / permission?):" << m_configPath;
         return false;
     }
+    m_saveDirty = false;
+    if (m_saveTimer)
+        m_saveTimer->stop();
     return true;
 }
 
@@ -494,6 +521,8 @@ void AppConfig::applyDefaults()
     m_hideDesktopFrame = false;
     m_showStartMenu = false;
     m_startMenuAsked = false;
+    m_checkUpdates = true;
+    m_updateNotifiedVersion.clear();
     m_hiddenPaths.clear();
     m_items.clear();
 }
@@ -612,14 +641,16 @@ void AppConfig::syncDesktopFrame()
     fitDesktopGrid();
     pushOverlaps(frame->id);
 
-    // 桌面上的东西统一收进「桌面」框：如果同一个文件还散在面板顶层，把顶层那份去掉，
-    // 否则会出现"桌面框里有一个、外面还挂着一个"的重复图标。
-    for (int i = m_items.size() - 1; i >= 0; --i) {
-        const LayoutItem &it = m_items.at(i);
-        if (it.isGroup() || it.path.isEmpty())
-            continue;
-        if (diskSet.contains(it.path))
-            m_items.removeAt(i);
+    // 桌面上的东西统一收进「桌面」框（仅当桌面框显示时）：
+    // 隐藏「桌面」框后，允许用户手动把桌面快捷方式放到面板顶层而不被清理。
+    if (!m_hideDesktopFrame) {
+        for (int i = m_items.size() - 1; i >= 0; --i) {
+            const LayoutItem &it = m_items.at(i);
+            if (it.isGroup() || it.path.isEmpty())
+                continue;
+            if (diskSet.contains(it.path))
+                m_items.removeAt(i);
+        }
     }
 }
 
@@ -1030,10 +1061,10 @@ QString AppConfig::addApp(const QString &path, const QString &groupId, bool *isN
     if (group && group->system && !group->isDesktopFrame())
         group = nullptr;
 
-    // 桌面上的文件必须收进「桌面」框：放到顶层的话，下一次 syncDesktopFrame()
-    // 会因为"顶层不许有桌面文件"把它删掉，用户体验就是"加了又自己消失"。
+    // 只有「桌面」框可见时才自动归入「桌面」框；隐藏了「桌面」框时，
+    // 用户显式拖入或添加的桌面项应直接放到面板顶层。
     const bool onDesktop = isOnDesktopPath(normalized);
-    if (!group && onDesktop) {
+    if (!group && onDesktop && !m_hideDesktopFrame) {
         for (LayoutItem &it : m_items) {
             if (it.isDesktopFrame()) {
                 group = &it;
@@ -2030,6 +2061,23 @@ void AppConfig::setHideDesktopFrame(bool v)
     // 恢复显示时也一样，免得「桌面」框又压在手边的图标上。
     m_compactHiddenDone = true;
     packItems(false);
+}
+
+void AppConfig::setCheckUpdates(bool v)
+{
+    if (m_checkUpdates == v)
+        return;
+    m_checkUpdates = v;
+    save();
+    emit changed();
+}
+
+void AppConfig::setUpdateNotifiedVersion(const QString &v)
+{
+    if (m_updateNotifiedVersion == v)
+        return;
+    m_updateNotifiedVersion = v;
+    save();
 }
 
 void AppConfig::notifyChanged()
